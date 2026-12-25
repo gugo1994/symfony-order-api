@@ -4,7 +4,7 @@ A Symfony 7.4 LTS API for creating and retrieving orders. The containers provide
 
 ## Prerequisites
 
-Use Docker with Linux containers, a current Docker Compose plugin supporting `up --wait` and a POSIX shell. Make is optional. The host needs no PHP, Composer, Symfony CLI or database server.
+Use Docker with Linux containers, a current Docker Compose plugin supporting `up --wait` and a POSIX shell with Make installed. The host needs no PHP, Composer, Symfony CLI or database server.
 
 - **Ubuntu** — install [Docker Engine with the Compose plugin](https://docs.docker.com/engine/install/ubuntu/) or Docker Desktop. Verify that your user can run `docker info`.
 - **macOS** — install [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/) for Apple Silicon or Intel. Keep the checkout in a directory shared with Docker.
@@ -14,19 +14,16 @@ The manifests for `php:8.4-fpm-bookworm`, `composer:2`, `postgres:17-alpine` and
 
 ## Quick start
 
-From a fresh checkout, choose one of the following. Keep an existing local `.env` when repeating setup.
-
-**With Make**
+**A fresh installation requires `make setup`.** Run these commands from the project root. If you already have a local `.env`, skip the copy step.
 
 ```sh
 cp .env.example .env
 make setup
 ```
 
-**With Docker Compose alone**
+Use `make up` for subsequent starts. It starts the services only. The following Docker Compose commands show what `make setup` runs for reference.
 
 ```sh
-cp .env.example .env
 docker compose up -d --build --wait php
 docker compose exec -T php composer install --no-interaction --prefer-dist --no-progress
 docker compose exec -T php php bin/console cache:clear
@@ -47,6 +44,8 @@ Check the seeded order with `curl -i http://127.0.0.1:8080/api/orders/1`. Setup 
 Setup runs a single initial Doctrine migration for an empty database. It creates `customers`, `orders` and `order_items`. The `orders` table stores nullable `idempotency_key VARCHAR(255)` and `request_hash VARCHAR(64)` columns. A unique constraint on the key allows multiple unkeyed orders with `NULL` values. For a fresh database alongside an older local copy, set `COMPOSE_PROJECT_NAME=orders-fresh` and choose a free `HTTP_PORT` in `.env` before setup. This keeps the existing volumes intact.
 
 ## Retrying an order
+
+Request idempotency is an optional enhancement beyond the original assignment. Clients can omit `Idempotency-Key` to create a new order with each valid POST.
 
 `POST /api/orders` accepts at most one `Idempotency-Key` header. Repeated headers, even with identical values, return HTTP 400. Commas are reserved because Nginx can combine repeated fields into a comma-separated value. Generate one key per intended order and reuse it if the outcome of a request is uncertain. Keys are case-sensitive and global to this endpoint. A key remains associated with its order for the lifetime of the row.
 
@@ -233,7 +232,13 @@ Doctrine attributes and collections stay on the domain model to avoid a second p
 
 **Concurrent customer creation.** A unique index enforces normalized email identity. PostgreSQL `INSERT ... ON CONFLICT (email) DO NOTHING` waits for a competing insert to resolve. A separate lookup under `READ COMMITTED` sees the winning row and returns a managed customer. Both orders reference the original customer without changing the name. Other constraint violations propagate.
 
-**Notifications.** After a new order commits, `NotificationService` passes an immutable `OrderCreated` containing the order ID to each tagged handler. Replays and conflicts skip notification dispatch. Email and SMS use PSR-3 logs. Add a class under `src/Infrastructure/Notification` implementing `App\Application\Contract\NotificationHandlerInterface` to register a channel. If a handler throws, dispatch attempts to log the failure and continues to the next handler even if logging fails. If the tagged iterator cannot resolve a handler, iteration can stop. Neither failure changes the committed order’s 201 response.
+**Notifications.** After a new order commits, `NotificationService` passes an immutable `OrderCreated` containing the order ID to each tagged handler. Replays and conflicts skip notification dispatch. Email and SMS use PSR-3 logs. If a handler throws, dispatch attempts to log the failure and continues to the next handler even if logging fails. If the tagged iterator cannot resolve a handler, iteration can stop. Neither failure changes the committed order’s 201 response.
+
+**Adding a notification handler.** Create a class under `src/Infrastructure/Notification` that implements `App\Application\Contract\NotificationHandlerInterface`. Then clear the Symfony cache so the service container discovers and tags the new handler.
+
+```sh
+docker compose exec -T php php bin/console cache:clear
+```
 
 ### Production Considerations: Transactional Outbox and Inbox Patterns
 
