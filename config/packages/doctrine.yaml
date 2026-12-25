@@ -1,0 +1,23 @@
+doctrine:
+    dbal:
+        url: '%env(DATABASE_URL)%'
+    orm:
+        use_schema_editor_api: true
+        naming_strategy: doctrine.orm.naming_strategy.underscore
+        mappings:
+            Entity:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Domain/Entity'
+                prefix: 'App\Domain\Entity'
+            ValueObject:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Domain/ValueObject'
+                prefix: 'App\Domain\ValueObject'
+
+when@test:
+    doctrine:
+        dbal:
+            dbname_suffix: '_test'
+            profiling: true

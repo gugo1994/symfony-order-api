@@ -1,0 +1,30 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    _instanceof:
+        App\Application\Contract\NotificationHandlerInterface:
+            tags: ['app.order_notification']
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Application/OrderCreated.php'
+            - '../src/Domain/'
+            - '../src/Infrastructure/DataFixtures/'
+            - '../src/Presentation/Http/{DTO,Exception}/'
+            - '../src/Kernel.php'
+
+    App\Application\NotificationService:
+        arguments:
+            $handlers: !tagged_iterator app.order_notification
+
+    logger:
+        class: Symfony\Component\HttpKernel\Log\Logger
+        arguments: ['info']
+
+when@dev:
+    services:
+        App\Infrastructure\DataFixtures\OrderFixtures:
+            autoconfigure: true

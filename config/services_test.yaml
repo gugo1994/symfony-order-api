@@ -1,0 +1,11 @@
+services:
+    logger:
+        class: Psr\Log\NullLogger
+
+    test.commit_observer:
+        parent: doctrine.dbal.default_connection
+
+    App\Tests\Integration\CommitProbe:
+        public: true
+        arguments: ['@test.commit_observer']
+        tags: ['app.order_notification']
